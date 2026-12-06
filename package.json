@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node tools/serve.js --open",
     "optimize:dda": "node tools/optimize-dda.js",
+    "report:godig": "node tools/report-godig.js",
     "test": "node tests/gradient-engine.test.js"
   }
 }

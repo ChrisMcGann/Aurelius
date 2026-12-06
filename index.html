@@ -60,15 +60,15 @@
 
         <section class="panel-section">
           <h2>Source gradient</h2>
-          <p id="sourceFileName" class="file-name" hidden></p>
+          <label class="file-pick">
+            <input id="sourceGradientFile" type="file" accept=".csv,.tsv,.txt" aria-describedby="sourceFileHelp">
+            <span class="file-button">Choose gradient file</span>
+            <span id="sourceFileName" class="file-name" hidden></span>
+          </label>
+          <p id="sourceFileHelp" class="field-help">LC waypoints (.csv, .tsv) or an EASY-nLC text summary.</p>
           <p id="sourceStatus" class="field-status" hidden></p>
           <details class="alternative">
-            <summary id="sourceEntryLabel">Enter or import a gradient</summary>
-            <label class="file-pick">
-              <input id="sourceGradientFile" type="file" accept=".csv,.tsv,.txt" aria-describedby="sourceFileHelp">
-              <span class="file-button">Choose gradient file</span>
-            </label>
-            <p id="sourceFileHelp" class="field-help">LC waypoints (.csv, .tsv) or an EASY-nLC text summary.</p>
+            <summary id="sourceEntryLabel">Enter gradient manually</summary>
             <label class="text-field">
               <span>Paste analytical waypoints or method summary</span>
               <textarea id="sourceGradientInput" class="waypoint-input" spellcheck="false" placeholder="method_time_min,percent_b&#10;0,5&#10;29,44"></textarea>
@@ -86,8 +86,8 @@
           </details>
         </section>
 
-        <section class="panel-section">
-          <h2>Settings</h2>
+        <details id="settingsPanel" class="panel-section settings-panel">
+          <summary>Settings</summary>
           <div class="grid-2">
             <label><span>LC-to-MS lag (min)</span><input id="lagTime" type="number" value="5" step="0.1" title="Time added to LC method time to align with MS retention time"></label>
             <label id="goDigOptions" hidden>
@@ -123,7 +123,7 @@
               <label><span>Min intensity</span><input id="minIntensity" type="number" placeholder="none" step="100"></label>
             </div>
           </details>
-        </section>
+        </details>
         <div class="panel-section">
           <button id="runButton" type="button" aria-describedby="runFeedback">Run analysis</button>
           <p id="runFeedback" class="field-status run-feedback" role="status" aria-atomic="true"></p>
@@ -138,6 +138,7 @@
             <button id="downloadGradient" type="button" disabled>Download gradient CSV</button>
           </div>
         </header>
+        <p id="reportInputs" class="field-status" hidden></p>
         <section id="messages" class="messages" aria-live="polite" hidden></section>
         <section id="emptyState" class="empty-state">
           <h3 id="emptyTitle">Load a peptide table</h3>

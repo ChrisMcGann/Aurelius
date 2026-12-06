@@ -11,8 +11,13 @@
   const XSI = "http://www.w3.org/2001/XMLSchema-instance";
   const WORK_BIN_MINUTES = 0.25;
 
+  function childrenAt(parent, ...path) {
+    return path.reduce((nodes, name) => nodes.flatMap((node) =>
+      Array.from(node.children ?? []).filter((child) => child.localName === name)), parent ? [parent] : []);
+  }
+
   function childText(parent, name) {
-    return parent?.querySelector(`:scope > ${name}`)?.textContent.trim();
+    return childrenAt(parent, name)[0]?.textContent.trim();
   }
 
   function targetId(sequence, charge) {
@@ -29,8 +34,8 @@
   }
 
   function readMonitoringWindow(run) {
-    const method = run.querySelector(":scope > Method");
-    const settings = method?.querySelector(":scope > MethodFile");
+    const [method] = childrenAt(run, "Method");
+    const [settings] = childrenAt(method, "MethodFile");
     const enabled = (parent, name) => ["true", "1"].includes(childText(parent, name));
 
     if (enabled(settings, "ScheduleEo")) {
@@ -53,17 +58,23 @@
   }
 
   function readRunLog(document) {
-    const run = document.documentElement;
-    if (run?.localName !== "RunContainer" || document.querySelector("parsererror")) {
+    if (document.querySelector("parsererror")) {
       throw new Error("Choose a valid GoDig GDVXML run log.");
     }
-    const schemaVersion = Number(run.querySelector(":scope > SchemaVersion")?.textContent ?? 0);
+    return readRunContainer(document.documentElement);
+  }
+
+  function readRunContainer(run) {
+    if (run?.localName !== "RunContainer") {
+      throw new Error("Choose a valid GoDig GDVXML run log.");
+    }
+    const schemaVersion = Number(childText(run, "SchemaVersion") ?? 0);
     if (!Number.isInteger(schemaVersion) || schemaVersion < 0 || schemaVersion > 2) {
       throw new Error("This GDVXML schema version is unsupported. Import an observed RT table instead.");
     }
 
     const targets = new Map();
-    for (const node of run.querySelectorAll(":scope > Targets > SimpleTarget")) {
+    for (const node of childrenAt(run, "Targets", "SimpleTarget")) {
       const target = readTarget(node);
       if (target.id && !targets.has(target.id)) {
         targets.set(target.id, {
@@ -96,24 +107,24 @@
 
   function readScans(run, targets) {
     const scanRoles = {
-      SerialMS1Scan: ["TargetsInRTRange > SimpleTarget", "eligible"],
-      SerialMonitorMS2: ["TargetsMonitoredByMasterMS1 > SimpleTarget", "monitored"],
-      SerialMSXSIM: ["PrecursorsTargeted > SimpleTarget", "monitored"],
-      SerialIDMS2: ["TargetsTriggeredByMasterMonitor > SimpleTarget", "idAttempts"],
-      SerialOTMS3: [":scope > TargetAtIndex", "quantified"]
+      SerialMS1Scan: [["TargetsInRTRange", "SimpleTarget"], "eligible"],
+      SerialMonitorMS2: [["TargetsMonitoredByMasterMS1", "SimpleTarget"], "monitored"],
+      SerialMSXSIM: [["PrecursorsTargeted", "SimpleTarget"], "monitored"],
+      SerialIDMS2: [["TargetsTriggeredByMasterMonitor", "SimpleTarget"], "idAttempts"],
+      SerialOTMS3: [["TargetAtIndex"], "quantified"]
     };
     const scans = [];
-    for (const scan of run.querySelectorAll(":scope > SerialScanNumToScanInfo > SerializableKVP > Value")) {
-      const kind = scan.getAttributeNS(XSI, "type");
+    for (const scan of childrenAt(run, "SerialScanNumToScanInfo", "SerializableKVP", "Value")) {
+      const kind = scan.getAttributeNS?.(XSI, "type") ?? scan.xsiType ?? "";
       const rtText = childText(scan, "RT");
       const rt = rtText ? Number(rtText) : NaN;
       if (!Number.isFinite(rt) || rt < 0) {
         continue;
       }
-      const [selector, stage] = Object.hasOwn(scanRoles, kind) ? scanRoles[kind] : [];
+      const [path, stage] = Object.hasOwn(scanRoles, kind) ? scanRoles[kind] : [];
       let associatedIds = [];
-      if (selector) {
-        const ids = Array.from(scan.querySelectorAll(selector), (node) => targetId(childText(node, "Sequence"), Number(childText(node, "Z"))));
+      if (path) {
+        const ids = childrenAt(scan, ...path).map((node) => targetId(childText(node, "Sequence"), Number(childText(node, "Z"))));
         associatedIds = [...new Set(ids)].filter((id) => targets.has(id));
         for (const id of associatedIds) {
           const target = targets.get(id);
@@ -125,7 +136,7 @@
           }
         }
         if (stage === "idAttempts") {
-          const matches = scan.querySelectorAll("CosineMatchList > IDMS2MatchAttempt");
+          const matches = childrenAt(scan, "CosineMatchList", "IDMS2MatchAttempt");
           matches.forEach((match, index) => {
             if (["true", "1"].includes(childText(match, "CosineMatch"))) {
               targets.get(ids[index])?.confirmedTimes.push(rt);
@@ -399,5 +410,5 @@
     return /[,"\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
   }
 
-  return { readRunLog, readScoutRts, addScoutTargets, recommendGradient, formatTargetCsv, formatReplayCsv };
+  return { readRunLog, readRunContainer, readScoutRts, addScoutTargets, recommendGradient, formatTargetCsv, formatReplayCsv };
 });

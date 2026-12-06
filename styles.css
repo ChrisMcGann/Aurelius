@@ -131,7 +131,9 @@ button:disabled { color: #6b7f7b; background: var(--surface); cursor: not-allowe
 .raw-filename { margin: 9px 0 0; color: var(--light-ink); font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 .panel-section { padding: 17px 18px; border-bottom: 1px solid var(--line); }
 .panel-section:last-child { border-bottom: 0; }
-.panel-section h2 { margin: 0 0 10px; font-size: 15px; font-weight: 670; }
+.panel-section h2, .settings-panel > summary { font-size: 15px; font-weight: 670; }
+.panel-section h2, .settings-panel[open] > summary { margin: 0 0 10px; }
+.settings-panel > summary { cursor: pointer; }
 
 .file-pick {
   position: relative;
@@ -161,8 +163,6 @@ button:disabled { color: #6b7f7b; background: var(--surface); cursor: not-allowe
 .alternative { margin-top: 10px; }
 .alternative summary { width: fit-content; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--teal); }
 .alternative[open] > summary { margin-bottom: 9px; }
-.alternative .file-pick ~ .text-field { margin-top: 10px; }
-#sourceFileName { margin: 0; }
 
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .grid-2 label, .text-field { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
@@ -192,6 +192,10 @@ textarea { min-height: 88px; padding: 8px; resize: vertical; font-family: Consol
 .run-feedback:empty { margin: 0; }
 .run-feedback.is-error { color: #7a3523; }
 #analysisTitle, #goDigComparison { scroll-margin-top: 16px; }
+
+.report-view .control-panel, .report-view #sampleButton, .report-view #modeButtons { display: none; }
+.report-view .header-inner, .report-view .workspace { grid-template-columns: minmax(0, 1fr); }
+#reportInputs { margin: 0; overflow-wrap: anywhere; }
 
 .analysis-area, .results { display: grid; min-width: 0; gap: 14px; }
 .analysis-header {

@@ -2,10 +2,10 @@
 
 ## Browser Workflow
 
-1. Open `index.html`.
+1. Open `index.html` and select **DDA/TMT**.
 2. Load a search result CSV/TSV.
-3. In **Advanced settings**, keep **Max q-value** at `0.01` for a 1% q-value filter, or change it to match the experiment.
-4. Open **Enter or import a gradient** to select a source LC gradient file or enter the waypoints.
+3. Under **Settings > Advanced settings**, keep **Max q-value** at `0.01` for a 1% q-value filter, or change it to match the experiment.
+4. Use **Choose gradient file** or **Enter gradient manually** to provide the source LC gradient.
 5. For a linear ramp, **Fit RT range** can infer the gradient start and end from the filtered analyte RT range.
 6. Set slope limits if the unconstrained gradient is too aggressive.
 7. Click **Run analysis** to recalculate after a change.

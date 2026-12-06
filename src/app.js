@@ -25,7 +25,6 @@
     modeButtons: document.getElementById("modeButtons"),
     fileInput: document.getElementById("fileInput"),
     rawPanel: document.getElementById("rawPanel"),
-    rawHelp: document.getElementById("rawHelp"),
     rawButton: document.getElementById("rawButton"),
     rawFilename: document.getElementById("rawFilename"),
     sampleButton: document.getElementById("sampleButton"),
@@ -44,6 +43,7 @@
     sourceStatus: document.getElementById("sourceStatus"),
     sourceEntryLabel: document.getElementById("sourceEntryLabel"),
     linearSettings: document.getElementById("linearSettings"),
+    settingsPanel: document.getElementById("settingsPanel"),
     goDigInputStatus: document.getElementById("goDigInputStatus"),
     scoutInputs: document.getElementById("scoutInputs"),
     scoutFile: document.getElementById("scoutFile"),
@@ -202,11 +202,7 @@
       el.maxSlope.value = state.otherMaxSlope;
     }
     state.mode = mode;
-    el.rawPanel.hidden = !isGoDig;
-    el.rawButton.hidden = !localApp;
-    if (!localApp) {
-      el.rawHelp.textContent = "Start Aurelius.cmd to open a RAW file here.";
-    }
+    el.rawPanel.hidden = !isGoDig || !localApp;
     el.maxSlope.placeholder = isGoDig ? "auto" : "none";
     el.fileInput.accept = isGoDig ? ".gdvxml,.gdxml,.xml,.csv,.tsv,.txt" : ".csv,.tsv,.txt";
     [...el.modeButtons.querySelectorAll("button")].forEach((button) => {
@@ -297,7 +293,7 @@
   function updateSourceControls(runLog) {
     const useWaypoints = Boolean(el.sourceGradientInput.value.trim()) || Boolean(runLog);
     el.linearSettings.hidden = useWaypoints;
-    el.sourceEntryLabel.textContent = useWaypoints ? "Edit or replace gradient" : "Enter or import a gradient";
+    el.sourceEntryLabel.textContent = useWaypoints ? "Enter or edit LC waypoints" : "Enter gradient manually";
     el.fitRtButton.hidden = state.mode === "godig";
   }
 
@@ -358,10 +354,10 @@
       : "");
     if (!text) {
       const waitingForRaw = isGoDig && localApp && !state.rawImport && !sourceText;
-      const title = waitingForRaw ? "Start with a RAW file" : isGoDig ? "Choose the GoDig run log" : "Load a peptide table";
+      const title = waitingForRaw ? "Start with a RAW file" : isGoDig ? "Try a GoDig comparison" : "Load a peptide table";
       const hint = waitingForRaw
         ? "Open the source run to read its LC gradient. Keep the matching .gdvxml beside it to import the target retention times in the same step."
-        : isGoDig ? "Choose the matching .gdvxml or provide a table of observed target RTs."
+        : isGoDig ? "Choose Load sample to try Aurelius, or add your GoDig run log and its matching LC gradient."
           : "Choose a CSV or TSV, or load the sample to try Aurelius.";
       clearResults(title, hint);
       setMessages([state.inputError, state.sourceError].filter(Boolean), true);
@@ -407,30 +403,33 @@
       const result = suite ? suite.recommended.result : Engine.computeGradient(bundle.analytes, config, {
         sourceGradient, wholePercentB
       });
-      const keepSource = suite && suite.recommended.strength === 0;
-
-      state.result = result;
-      state.suite = suite;
-      state.gradientCsv = keepSource ? "" : Engine.formatGradientCsv(result);
-
-      el.emptyState.hidden = true;
-      el.results.hidden = false;
-      el.exports.hidden = false;
-      updateMetrics(result, suite);
-      updateColumns(parsed, bundle);
-      updateGradientTable(result, keepSource);
-      updateAdjunct(result, suite);
-      updateWorkload(suite, runLog);
-      drawAll();
-
-      el.downloadGradient.disabled = !state.gradientCsv;
-      el.downloadAdjunct.disabled = state.adjunctCsv.length === 0;
-      setMessages([...bundle.warnings, ...result.warnings].filter(Boolean));
+      renderAnalysis(parsed, bundle, result, suite, runLog);
     } catch (error) {
       clearResults();
       setMessages([error.message], true);
       return error.message;
     }
+  }
+
+  function renderAnalysis(parsed, bundle, result, suite, runLog, exportSource = false) {
+    const keepSource = suite?.recommended.strength === 0;
+    state.result = result;
+    state.suite = suite;
+    state.gradientCsv = keepSource && !exportSource ? "" : Engine.formatGradientCsv(result);
+
+    el.emptyState.hidden = true;
+    el.results.hidden = false;
+    el.exports.hidden = false;
+    updateMetrics(result, suite);
+    updateColumns(parsed, bundle);
+    updateGradientTable(result, keepSource);
+    updateAdjunct(result, suite);
+    updateWorkload(suite, runLog);
+    drawAll();
+
+    el.downloadGradient.disabled = !state.gradientCsv;
+    el.downloadAdjunct.disabled = !state.adjunctCsv;
+    setMessages([...bundle.warnings, ...result.warnings].filter(Boolean));
   }
 
   function runAndShowResults() {
@@ -1182,9 +1181,26 @@
 
   window.addEventListener("resize", drawAll);
 
-  if (localApp) {
-    setMode("godig");
+  const reportData = document.getElementById("aureliusReportData");
+  if (reportData) {
+    const { parsed, bundle, suite, selectedIndex, runLog, inputs, objective, scoutRts } = JSON.parse(reportData.textContent);
+    suite.recommended = suite.candidates[selectedIndex];
+    const result = suite.recommended.result;
+    state.mode = "godig";
+    state.runLog = runLog;
+    state.scoutRts = scoutRts ? new Map(scoutRts) : null;
+    el.analysisTitle.textContent = "GoDig gradient report";
+    el.adjunctTitle.textContent = "Projected target RTs";
+    el.downloadAdjunct.textContent = "Download target RTs";
+    el.goDigObjective.value = objective;
+    el.goDigObjectiveOptions.hidden = !runLog.replay.hasScans;
+    showInputName(document.getElementById("reportInputs"), [
+      ...inputs, `LC-to-MS lag ${result.config.lagTime} min`
+    ].join(" \u00b7 "));
+    updateReplay(runLog.replay);
+    renderAnalysis(parsed, bundle, result, suite, runLog, true);
   } else {
-    runAnalysis();
+    el.settingsPanel.open = localApp;
+    setMode("godig");
   }
 })();

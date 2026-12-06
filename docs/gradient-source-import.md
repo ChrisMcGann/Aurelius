@@ -4,9 +4,9 @@ The browser accepts linear endpoints, analytical LC waypoints, or a Thermo EASY-
 
 ## RAW setup
 
-Follow the [Windows setup](../README.md#install-and-start-on-windows) and [RAW import steps](../README.md#enable-thermo-raw-import). Copy all DLLs from `Libs/NetCore/Net8/Assemblies` in the Thermo RawFileReader repository into `vendor/RawFileReader`, or set `AURELIUS_RAW_READER_PATH` to the folder containing those assemblies.
+Follow the [Windows setup](../README.md#install-the-windows-launcher-for-raw-import) and [RAW import steps](../README.md#enable-thermo-raw-import). Copy all DLLs from `Libs/NetCore/Net8/Assemblies` in the Thermo RawFileReader repository into `vendor/RawFileReader`, or set `AURELIUS_RAW_READER_PATH` to the folder containing those assemblies.
 
-Start `Aurelius.cmd` and choose **Open RAW file**. Aurelius reads the selected file from its existing location and finds a nearby `.gdvxml` by filename or unique acquisition ID. Confirm the displayed filenames before comparing a run. Use **Choose run file** to select a log stored elsewhere. If Aurelius reports that it could not read an embedded EASY-nLC gradient, enter the analytical waypoints from the run.
+Start `Aurelius.cmd` and choose **Open RAW file**. Aurelius reads the selected file from its existing location and finds a nearby `.gdvxml` by filename or unique acquisition ID. Confirm the displayed filenames before comparing a run. Use **Choose run file** to select a log stored elsewhere. If Aurelius reports that it could not read an embedded EASY-nLC gradient, enter the analytical waypoints from the run. To generate a shareable HTML report and gradient CSV directly from a RAW file and GoDig log, see the [GoDig command-line workflow](../README.md#generate-a-godig-report-from-the-command-line).
 
 ## Extract the summary from RAW on the command line
 
@@ -17,7 +17,7 @@ If the EASY-nLC summary is embedded in a Thermo RAW file, use PowerShell 7.4 or 
     Set-Content -LiteralPath .\run-lc-method.txt -Encoding utf8
 ```
 
-In Aurelius, load `run-lc-method.txt` using **Choose gradient file** under **Enter or import a gradient**. The helper requires one embedded EASY-nLC summary. If the RAW file lacks it, use the source LC export or provide a waypoint table.
+In Aurelius, load `run-lc-method.txt` using **Choose gradient file** under **Source gradient**. The helper requires one embedded EASY-nLC summary. If the RAW file lacks it, use the source LC export or provide a waypoint table.
 
 For MS1-style optimization, there are two related but different readers:
 

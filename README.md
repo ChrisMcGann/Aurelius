@@ -2,13 +2,21 @@
 
 Aurelius compares liquid chromatography (LC) gradients using data from a run you have already acquired. For GoDig, it looks for a gradient that spreads out overlapping target windows or reduces projected scan workload. It also supports peptide-density optimization for DDA/TMT and DIA.
 
-## Install and start on Windows
+## Try Aurelius without installing anything
+
+1. On GitHub, use **Code > Download ZIP** and extract the folder.
+2. Open **index.html** in your browser. It starts in **GoDig**.
+3. Select **Load sample**, or use **Choose run file** and **Choose gradient file** to compare your own GoDig run and matching LC gradient. You can also paste the gradient waypoints under **Enter gradient manually**.
+
+This workflow runs in the browser without Node.js. Use the Windows launcher below to import the LC gradient directly from a Thermo RAW file.
+
+## Install the Windows launcher for RAW import
 
 1. Download the Aurelius repository using **Code → Download ZIP**, then extract it. If you use Git, run `git clone https://github.com/ChrisMcGann/Aurelius.git`.
 2. Install Node.js 22 or later. Choose an LTS release and keep the installer option that adds Node.js to PATH. [Download Node.js](https://nodejs.org/en/download).
 3. Double-click **Aurelius.cmd** in the extracted folder. It opens Aurelius in your browser. If the tab does not open, copy the `http://127.0.0.1:…` address from the launcher window. Keep that window open while you use Aurelius.
 
-Select **Load sample** to try GoDig with synthetic data. Aurelius runs locally and has no npm packages to install. For table-based analysis, you can open `index.html` directly in your browser. Use the Windows launcher for RAW import.
+Aurelius runs locally and has no npm packages to install.
 
 ### Enable Thermo RAW import
 
@@ -32,7 +40,7 @@ The RAW provides the LC method. GoDig target RTs come from the matching run log,
 | If you need… | What to provide |
 | --- | --- |
 | Target RTs | Use **Choose run file** to load a GoDig log (`.gdvxml` or `.gdxml` with run data) or a CSV/TSV with one observed MS RT in minutes per target. In a run log, Aurelius uses the median confirmed ID-MS2 RT for each peptide and charge. |
-| The LC gradient | Under **Enter or import a gradient**, load or paste an EASY-nLC method summary or a CSV/TSV with `method_time_min` and `percent_b`. A two-row table describes a linear ramp. With a standalone target table, you can also enter the endpoints manually. |
+| The LC gradient | Use **Choose gradient file**, or paste the waypoints under **Enter gradient manually**. Use an EASY-nLC method summary or a CSV/TSV with `method_time_min` and `percent_b`. A two-row table describes a linear ramp. With a standalone target table, you can also enter the endpoints manually. |
 | RTs for targets missing from the run | Use **Add scout RTs or XIC apexes** with a scout GoDig run log or a CSV/TSV. The table accepts `observed_rt_min` or `apex_rt_min` and matches by `target_id` or by sequence and charge. Use scout RTs aligned to the source run. |
 
 Example target table
@@ -67,6 +75,29 @@ method_time_min,percent_b
 Use **Observed GoDig replay** to see which targets reached each logged stage, from in-window MS1 through acquired quant MS3. **Download replay CSV** includes per-target scan counts and timing. A supplied XIC apex lets Aurelius report the timing of the first quant scan relative to that apex.
 
 Use observed RTs from a matching run or an aligned scout. GoDig library elution-order bins and fractionated library RTs need calibration to the source run before they can be used for a comparison. The projected RTs and workload are estimates for choosing a candidate to test.
+
+## Generate a GoDig report from the command line
+
+Use Node.js 22 or newer and PowerShell 7 to generate the report. For direct Thermo RAW import, install the .NET 8 Thermo RawFileReader assemblies using the [RAW import steps](#enable-thermo-raw-import). Start in the Aurelius folder and run
+
+```powershell
+node tools/report-godig.js --raw "C:\data\run.raw" --output-dir "output\my-run"
+```
+
+Aurelius finds the matching `.gdvxml` or `.gdxml` beside the RAW. Use `--log` if the log has a different name or is stored elsewhere. If you already have the LC gradient, you can generate a report from the log and a waypoint table or EASY-nLC method summary.
+
+```powershell
+node tools/report-godig.js --log "C:\data\run.gdvxml" --gradient "C:\data\gradient.csv" --output-dir "output\my-run"
+```
+
+The default output directory is `output/godig`. Each run writes two files.
+
+| File | What it contains |
+| --- | --- |
+| `godig_report.html` | A self-contained report with the same gradient, target overlap, and scan workload charts as the browser app, along with the candidate comparison and GoDig replay. Open or share the HTML file directly. The reader needs only a browser. |
+| `godig_gradient.csv` | The selected analytical ramp in LC method minutes and %B, with the corresponding MS time. If Aurelius recommends keeping the source gradient, the CSV contains the source analytical ramp. Use the original wash and re-equilibration when programming the method. |
+
+The command uses the browser defaults of a 5 min LC-to-MS lag, the RT half-window from the log when available, and whole-number %B. Use `--lag` or `--rt-window` to override timing, `--objective workload` to rank by excess scan workload, or `--scout` to add aligned scout RTs. Run `node tools/report-godig.js --help` for the full list of options.
 
 ## DDA/TMT and DIA
 
