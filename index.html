@@ -8,123 +8,228 @@
   </head>
   <body>
     <header class="app-header">
-      <div>
-        <h1>Aurelius</h1>
-        <p>LC gradient optimizer for bottom-up proteomics</p>
-      </div>
-      <div class="header-actions">
-        <button id="sampleButton" type="button">Load Sample</button>
-        <button id="runButton" type="button">Run</button>
+      <div class="header-inner">
+        <div class="brand">
+          <h1>Aurelius</h1>
+          <p>LC gradient optimizer</p>
+        </div>
+        <div class="segmented" id="modeButtons" role="group" aria-label="Analysis mode">
+          <button type="button" data-mode="dda_tmt" aria-pressed="true">DDA/TMT</button>
+          <button type="button" data-mode="dia" aria-pressed="false">DIA</button>
+          <button type="button" data-mode="godig" aria-pressed="false">GoDig</button>
+        </div>
+        <button id="sampleButton" type="button">Load sample</button>
       </div>
     </header>
 
     <main class="workspace">
-      <aside class="control-panel">
-        <section class="panel-section">
-          <h2>Mode</h2>
-          <div class="segmented" id="modeButtons" aria-label="Mode">
-            <button type="button" data-mode="dda_tmt" class="active">DDA/TMT</button>
-            <button type="button" data-mode="dia">DIA</button>
-            <button type="button" data-mode="godig">GoDig</button>
-          </div>
+      <aside class="control-panel" aria-label="Analysis setup">
+        <section id="rawPanel" class="raw-panel" hidden>
+          <h2>Thermo RAW file</h2>
+          <p id="rawHelp" class="field-help">Aurelius reads the LC gradient and looks for a matching GoDig log in the same folder.</p>
+          <button id="rawButton" type="button" aria-describedby="rawHelp">Open RAW file</button>
+          <p id="rawFilename" class="raw-filename" role="status" hidden></p>
         </section>
 
         <section class="panel-section">
-          <h2>Input</h2>
+          <h2 id="inputFileLabel">Peptide data</h2>
           <label class="file-pick">
-            <span>Table File</span>
-            <input id="fileInput" type="file" accept=".csv,.tsv,.txt">
+            <input id="fileInput" type="file" accept=".csv,.tsv,.txt" aria-describedby="targetInputHelp">
+            <span class="file-button" id="inputFileAction">Choose peptide table</span>
+            <span id="inputFileName" class="file-name" hidden></span>
           </label>
-          <label>
-            <span>Paste Table</span>
-            <textarea id="tableInput" spellcheck="false"></textarea>
-          </label>
+          <p id="targetInputHelp" class="field-help">CSV or TSV with observed RTs in minutes.</p>
+          <p id="goDigInputStatus" class="field-status" role="status" hidden></p>
+          <details id="scoutInputs" class="alternative" hidden>
+            <summary>Add scout RTs or XIC apexes</summary>
+            <label class="file-pick">
+              <input id="scoutFile" type="file" accept=".csv,.tsv,.txt,.gdvxml,.gdxml,.xml" aria-describedby="scoutHelp">
+              <span class="file-button">Choose scout file</span>
+            </label>
+            <p id="scoutHelp" class="field-help">Use a GoDig log or RT table on the source run's time scale. Include target IDs or sequence and charge.</p>
+            <p id="scoutStatus" class="field-status" role="status" hidden></p>
+          </details>
+          <details class="alternative">
+            <summary>Paste a table</summary>
+            <label class="text-field">
+              <span id="tableInputLabel">Peptide table</span>
+              <textarea id="tableInput" spellcheck="false"></textarea>
+            </label>
+          </details>
         </section>
 
         <section class="panel-section">
-          <h2>Gradient</h2>
-          <button id="fitRtButton" type="button">Fit RT</button>
-          <div class="grid-2">
-            <label><span>Start Min</span><input id="startTime" type="number" value="10" step="0.1"></label>
-            <label><span>End Min</span><input id="endTime" type="number" value="130" step="0.1"></label>
-            <label><span>Start %B</span><input id="startB" type="number" value="2" step="0.1"></label>
-            <label><span>End %B</span><input id="endB" type="number" value="40" step="0.1"></label>
-            <label><span>Lag Min</span><input id="lagTime" type="number" value="0" step="0.1"></label>
-            <label><span>Step Min</span><input id="stepSize" type="number" value="1" step="0.1"></label>
-            <label><span>Min Slope</span><input id="minSlope" type="number" value="0" step="0.01"></label>
-            <label><span>Max Slope</span><input id="maxSlope" type="number" value="1.0" placeholder="none" step="0.01"></label>
-          </div>
+          <h2>Source gradient</h2>
+          <p id="sourceFileName" class="file-name" hidden></p>
+          <p id="sourceStatus" class="field-status" hidden></p>
+          <details class="alternative">
+            <summary id="sourceEntryLabel">Enter or import a gradient</summary>
+            <label class="file-pick">
+              <input id="sourceGradientFile" type="file" accept=".csv,.tsv,.txt" aria-describedby="sourceFileHelp">
+              <span class="file-button">Choose gradient file</span>
+            </label>
+            <p id="sourceFileHelp" class="field-help">LC waypoints (.csv, .tsv) or an EASY-nLC text summary.</p>
+            <label class="text-field">
+              <span>Paste analytical waypoints or method summary</span>
+              <textarea id="sourceGradientInput" class="waypoint-input" spellcheck="false" placeholder="method_time_min,percent_b&#10;0,5&#10;29,44"></textarea>
+            </label>
+            <div id="linearSettings">
+              <p class="field-help">Enter the endpoints for a linear ramp.</p>
+              <button id="fitRtButton" type="button">Fit RT range</button>
+              <div class="grid-2">
+                <label><span>Start time (min)</span><input id="startTime" type="number" value="10" step="0.1"></label>
+                <label><span>End time (min)</span><input id="endTime" type="number" value="130" step="0.1"></label>
+                <label><span>Start %B</span><input id="startB" type="number" value="2" step="0.1"></label>
+                <label><span>End %B</span><input id="endB" type="number" value="40" step="0.1"></label>
+              </div>
+            </div>
+          </details>
         </section>
 
         <section class="panel-section">
-          <h2>Acquisition</h2>
+          <h2>Settings</h2>
           <div class="grid-2">
-            <label><span>Density Bins</span><input id="densityBins" type="number" value="24" step="1"></label>
-            <label><span>DIA Windows</span><input id="diaWindows" type="number" value="24" step="1"></label>
-            <label><span>Max Q</span><input id="maxQValue" type="number" value="0.01" step="0.001"></label>
-            <label><span>Min Intensity</span><input id="minIntensity" type="number" placeholder="none" step="100"></label>
+            <label><span>LC-to-MS lag (min)</span><input id="lagTime" type="number" value="5" step="0.1" title="Time added to LC method time to align with MS retention time"></label>
+            <label id="goDigOptions" hidden>
+              <span>RT window (± min)</span>
+              <input id="goDigWindow" type="number" value="0.5" min="0.01" step="0.01" aria-describedby="goDigWindowHelp">
+            </label>
+            <label id="diaOptions" hidden><span>DIA windows</span><input id="diaWindows" type="number" value="24" step="1"></label>
           </div>
+          <p id="goDigWindowHelp" class="field-help" hidden>RT half-window for counting overlapping targets.</p>
+          <label id="goDigObjectiveOptions" class="text-field" hidden>
+            <span>Rank candidates by</span>
+            <select id="goDigObjective">
+              <option value="overlap">Peak target overlap</option>
+              <option value="workload">Excess scan workload</option>
+            </select>
+          </label>
+          <details class="alternative">
+            <summary>Advanced settings</summary>
+            <label class="text-field">
+              <span>%B waypoint precision</span>
+              <select id="percentBPrecision">
+                <option value="auto">Auto (whole for GoDig and EASY-nLC)</option>
+                <option value="whole">Whole numbers (EASY-nLC)</option>
+                <option value="decimal">Decimals</option>
+              </select>
+            </label>
+            <div class="grid-2 settings-grid">
+              <label><span>Min slope (%B/min)</span><input id="minSlope" type="number" value="0" step="0.01"></label>
+              <label><span>Max slope (%B/min)</span><input id="maxSlope" type="number" value="1.0" placeholder="none" step="0.01"></label>
+              <label><span>Waypoint spacing (min)</span><input id="stepSize" type="number" value="1" step="0.1"></label>
+              <label><span>Density bins</span><input id="densityBins" type="number" value="24" step="1"></label>
+              <label><span>Max q-value</span><input id="maxQValue" type="number" value="0.01" step="0.001"></label>
+              <label><span>Min intensity</span><input id="minIntensity" type="number" placeholder="none" step="100"></label>
+            </div>
+          </details>
         </section>
-
-        <section class="panel-section exports">
-          <h2>Export</h2>
-          <button id="downloadGradient" type="button" disabled>Gradient CSV</button>
-          <button id="downloadAdjunct" type="button" disabled>Mode CSV</button>
-        </section>
+        <div class="panel-section">
+          <button id="runButton" type="button" aria-describedby="runFeedback">Run analysis</button>
+          <p id="runFeedback" class="field-status run-feedback" role="status" aria-atomic="true"></p>
+        </div>
       </aside>
 
-      <section class="analysis-area">
-        <section class="metric-strip" id="metrics"></section>
-
-        <section class="chart-grid">
-          <article class="chart-panel">
-            <div class="panel-heading">
-              <h2>Gradient</h2>
-              <span id="gradientCaption"></span>
-            </div>
-            <canvas id="gradientCanvas" width="900" height="360"></canvas>
-          </article>
-
-          <article class="chart-panel">
-            <div class="panel-heading">
-              <h2>Density</h2>
-              <span id="densityCaption"></span>
-            </div>
-            <canvas id="densityCanvas" width="900" height="360"></canvas>
-          </article>
+      <section class="analysis-area" aria-labelledby="analysisTitle">
+        <header class="analysis-header">
+          <h2 id="analysisTitle" tabindex="-1">Gradient analysis</h2>
+          <div class="exports" id="exports" hidden>
+            <button id="downloadAdjunct" type="button" disabled>Download data CSV</button>
+            <button id="downloadGradient" type="button" disabled>Download gradient CSV</button>
+          </div>
+        </header>
+        <section id="messages" class="messages" aria-live="polite" hidden></section>
+        <section id="emptyState" class="empty-state">
+          <h3 id="emptyTitle">Load a peptide table</h3>
+          <p id="emptyHint">Choose a CSV or TSV, or load the sample to try Aurelius.</p>
         </section>
 
-        <section class="lower-grid">
-          <article class="data-panel">
-            <div class="panel-heading">
-              <h2>Columns</h2>
-              <span id="columnStatus"></span>
-            </div>
-            <div id="previewTable" class="table-wrap"></div>
-          </article>
+        <div id="results" class="results" hidden>
+          <section class="metric-strip" id="metrics" aria-label="Results summary"></section>
 
-          <article class="data-panel">
-            <div class="panel-heading">
-              <h2>Method</h2>
-              <span id="methodStatus"></span>
-            </div>
-            <div id="gradientTable" class="table-wrap"></div>
-          </article>
+          <section class="chart-grid">
+            <article class="chart-panel">
+              <div class="panel-heading">
+                <h3>LC gradient</h3>
+                <span id="gradientCaption"></span>
+              </div>
+              <div class="plot-key"><span class="swatch source-line"></span> Source <span class="swatch proposed-line"></span> Selected</div>
+              <canvas id="gradientCanvas" width="900" height="360" role="img" aria-label="Source and selected solvent gradients by LC method time"></canvas>
+            </article>
 
-          <article class="data-panel">
-            <div class="panel-heading">
-              <h2>Mode Output</h2>
-              <span id="adjunctStatus"></span>
-            </div>
-            <div id="adjunctPanel" class="table-wrap"></div>
-          </article>
-        </section>
+            <article class="chart-panel">
+              <div class="panel-heading">
+                <h3 id="densityTitle">Elution density</h3>
+                <span id="densityCaption"></span>
+              </div>
+              <div class="plot-key" id="densityLegend"><span class="swatch source-bar"></span> Observed <span class="swatch proposed-bar"></span> Projected</div>
+              <div class="plot-key" id="overlapLegend" hidden><span class="swatch source-line"></span> Source <span class="swatch proposed-line"></span> Selected</div>
+              <canvas id="densityCanvas" width="900" height="360" role="img" aria-label="Weighted observed and projected elution density by MS retention time"></canvas>
+            </article>
+          </section>
 
-        <section id="messages" class="messages"></section>
+          <article id="goDigComparison" class="data-panel" hidden>
+            <div class="panel-heading">
+              <h3 id="candidateHeading" tabindex="-1">Candidate gradients</h3>
+              <span id="goDigRecommendation" class="recommendation"></span>
+            </div>
+            <div id="goDigCandidates" class="table-wrap" tabindex="0" role="region" aria-label="Candidate gradient metrics"></div>
+            <p id="goDigRankingNote" class="panel-note">Overlap is projected using fixed RT windows. Pair-minutes sum the time each target pair overlaps.</p>
+          </article>
+          <section class="lower-grid">
+            <article class="data-panel">
+              <div class="panel-heading">
+                <h3>Input preview</h3>
+                <span id="columnStatus"></span>
+              </div>
+              <div id="previewTable" class="table-wrap" tabindex="0" role="region" aria-label="Input preview data"></div>
+            </article>
+
+            <article class="data-panel">
+              <div class="panel-heading">
+                <h3>LC waypoints</h3>
+                <span id="methodStatus"></span>
+              </div>
+              <div id="gradientTable" class="table-wrap" tabindex="0" role="region" aria-label="LC waypoint data"></div>
+            </article>
+
+            <article class="data-panel">
+              <div class="panel-heading">
+                <h3 id="adjunctTitle">Mode output</h3>
+                <span id="adjunctStatus"></span>
+              </div>
+              <div id="adjunctPanel" class="table-wrap" tabindex="0" role="region" aria-labelledby="adjunctTitle"></div>
+            </article>
+          </section>
+        </div>
+
+        <article id="goDigReplay" class="data-panel" hidden>
+          <div class="panel-heading">
+            <h3>Observed GoDig replay</h3>
+            <span id="goDigReplayStatus"></span>
+          </div>
+          <div id="goDigStages" class="replay-stages" aria-label="Distinct targets with evidence at each stage"></div>
+          <p class="panel-note">Counts show distinct precursors with logged evidence at each stage. Quant MS3 counts acquired scans.</p>
+          <section id="goDigWorkload" class="replay-workload" hidden>
+            <div class="panel-heading">
+              <h3>Scan workload</h3>
+              <span id="goDigWorkloadStatus"></span>
+            </div>
+            <div class="plot-key"><span class="swatch source-bar"></span> Observed <span class="swatch proposed-bar"></span> Projected <span class="swatch source-line"></span> Busy-bin reference</div>
+            <canvas id="replayCanvas" width="900" height="250" role="img" aria-label="Observed and projected scan workload over MS time"></canvas>
+            <p id="goDigWorkloadNote" class="panel-note"></p>
+          </section>
+          <details class="replay-details">
+            <summary>Per-target scan evidence</summary>
+            <div id="goDigReplayTable" class="table-wrap" tabindex="0" role="region" aria-label="Observed target stages"></div>
+          </details>
+          <div class="replay-actions"><button id="downloadReplay" type="button">Download replay CSV</button></div>
+        </article>
       </section>
     </main>
 
     <script src="src/gradient-engine.js"></script>
+    <script src="src/godig.js"></script>
     <script src="src/app.js"></script>
   </body>
 </html>

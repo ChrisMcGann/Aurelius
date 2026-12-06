@@ -15,7 +15,7 @@ Aurelius designs LC gradients for bottom-up proteomics methods from real experim
 
 ## Immediate Focus
 
-The near-term build should focus on DDA/TMT until the workflow is strong with real lab files. The app should first become good at reading search/quant outputs, detecting the best RT/intensity/confidence columns, building a trustworthy weighted RT distribution, and exporting an LC method table that can be tested directly.
+Prioritize prospective validation of the GoDig gradient workflow. Use a matched run and source LC ramp to design a candidate, then compare the acquired results. Continue improving DDA/TMT import and weighting using representative search and quantification tables.
 
 The first real DDA file should drive:
 
@@ -75,13 +75,13 @@ Initial outputs:
 - LC gradient from weighted target RTs
 - scheduling pressure table
 
-Near-term additions:
+The browser now accepts observed target RTs and an optional table of source LC waypoints. It compares fixed RT-window overlap across gradient candidates, preserves the source when none improves the overlap metrics, and exports projected target RTs.
 
-- target grouping and assay priority rules
-- RT uncertainty windows
-- dwell/observation constraints
-- method export matching GoDig inputs
-- validation report focused on target hit rate and missingness
+Next steps:
+
+- Use the verified GDVXML and EASY-nLC import path to generate a candidate for a prospective comparison.
+- Evaluate per-target RT uncertainty, target grouping, and acquisition constraints against observed failures.
+- Compare candidate and source runs by target hit rate, missingness, and RT prediction error.
 
 ## Optimization Model
 
@@ -105,7 +105,7 @@ The next optimizer should support multiple objective terms:
 
 ## Gradient Source Import
 
-Today the user manually enters the source linear gradient. The planned reader should extract this directly from acquisition metadata where possible.
+The browser accepts linear endpoints or pasted analytical LC waypoints. The planned reader should extract source waypoints directly from acquisition metadata where possible.
 
 This is separate from MS1-feature extraction. For DDA/TMT MS1-style optimization, `.raw` is often the best evidence source for the observed feature density, while `.meth` or method exports are usually cleaner evidence for the intended LC gradient.
 

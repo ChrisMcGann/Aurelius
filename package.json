@@ -4,6 +4,7 @@
   "private": true,
   "description": "Local-first LC gradient optimizer for bottom-up proteomics.",
   "scripts": {
+    "start": "node tools/serve.js --open",
     "optimize:dda": "node tools/optimize-dda.js",
     "test": "node tests/gradient-engine.test.js"
   }

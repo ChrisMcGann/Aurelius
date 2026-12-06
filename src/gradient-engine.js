@@ -10,8 +10,12 @@
   const EPS = 1e-9;
 
   const COLUMN_ALIASES = {
+    targetId: ["target_id", "target_name"],
     rt: [
+      "observed_rt_min",
+      "raw_rt_min",
       "rt",
+      "rt_min",
       "retention_time",
       "retention time",
       "retentiontime",
@@ -282,12 +286,12 @@
     return clamp(Math.sqrt(Math.max(scaled, 0)), 0.35, 3);
   }
 
-  function priorityFactor(value, mode) {
+  function priorityFactor(value) {
     if (!Number.isFinite(value) || value <= 0) {
-      return mode === "godig" ? 1.2 : 1;
+      return 1;
     }
     const scaled = value <= 5 ? value : Math.sqrt(value);
-    return clamp(scaled, 0.1, mode === "godig" ? 8 : 5);
+    return clamp(scaled, 0.1, 5);
   }
 
   function scanCountFactor(value) {
@@ -371,19 +375,23 @@
       }
 
       let weight = Number.isFinite(explicitWeight) && explicitWeight > 0 ? explicitWeight : 1;
-      weight *= intensityFactor(intensity, medianIntensity);
-      weight *= confidenceFactor(qValue);
-      weight *= intensityFactor(tmtSnr, medianTmtSnr);
-      weight *= priorityFactor(priority, mode);
-      weight *= isolationSpecificityFactor(isolationSpecificity);
+      if (mode === "godig") {
+        weight *= Number.isFinite(priority) && priority > 0 ? priority : 1;
+      } else {
+        weight *= intensityFactor(intensity, medianIntensity);
+        weight *= confidenceFactor(qValue);
+        weight *= intensityFactor(tmtSnr, medianTmtSnr);
+        weight *= priorityFactor(priority);
+        weight *= isolationSpecificityFactor(isolationSpecificity);
+        if (unique === true) {
+          weight *= 1.12;
+        } else if (unique === false) {
+          weight *= 0.92;
+        }
+      }
       if (mode === "ms1_features") {
         weight *= scanCountFactor(scanCount);
         weight *= qualityFactor(quality);
-      }
-      if (unique === true) {
-        weight *= 1.12;
-      } else if (unique === false) {
-        weight *= 0.92;
       }
 
       if (mode === "dia" && Number.isFinite(toNumber(row[columns.mz]))) {
@@ -392,6 +400,7 @@
 
       analytes.push({
         id: String(index + 1),
+        targetId: columns.targetId ? row[columns.targetId] : "",
         scan: toNumber(row[columns.scan]),
         sequence: columns.sequence ? row[columns.sequence] : "",
         modifiedSequence: columns.modifiedSequence ? row[columns.modifiedSequence] : "",
@@ -423,11 +432,81 @@
     return { analytes, columns, skippedRows, warnings };
   }
 
-  function linearBAtRawTime(rawTime, config) {
-    const rawStart = config.startTime + config.lagTime;
-    const rawEnd = config.endTime + config.lagTime;
-    const fraction = (rawTime - rawStart) / (rawEnd - rawStart);
-    return config.startB + fraction * (config.endB - config.startB);
+  function parseSourceGradient(text) {
+    const { headers, rows } = parseDelimited(text);
+    const timeColumn = findColumn(headers, ["method_time_min", "time_min", "time"]);
+    const percentColumn = findColumn(headers, ["percent_b", "%B", "solvent B"]);
+    if (!timeColumn || !percentColumn) {
+      throw new Error("Use method_time_min and percent_b as the source gradient column headers.");
+    }
+    const points = rows.map((row) => ({
+      methodTime: toNumber(row[timeColumn]),
+      percentB: toNumber(row[percentColumn])
+    }));
+    validateSourceGradient(points);
+    return points;
+  }
+
+  function parseThermoGradient(text) {
+    const lines = String(text).split(/\r?\n/);
+    const headers = lines.flatMap((line, index) => {
+      const heading = lines[index - 1]?.trim();
+      return heading === "Gradient:" && /Time \[mm:ss\].*Mixture \[%B\]/.test(line) ? [index] : [];
+    });
+    if (headers.length !== 1) {
+      throw new Error("Use a Thermo EASY-nLC method summary with one Time [mm:ss] / Mixture [%B] gradient table.");
+    }
+    const points = [];
+    for (let index = headers[0] + 1; index < lines.length && lines[index].trim(); index += 1) {
+      const match = lines[index].match(/^\s*(\d+):([0-5]\d)\s+\d+:[0-5]\d\s+\d+(?:\.\d+)?\s+(\d+(?:\.\d+)?)\s*$/);
+      if (!match) {
+        throw new Error("A Thermo gradient row could not be read. Enter the analytical waypoints as CSV.");
+      }
+      points.push({ methodTime: Number(match[1]) + Number(match[2]) / 60, percentB: Number(match[3]) });
+    }
+    const firstWash = points.findIndex((point) => point.percentB === 100);
+    const hasWash = firstWash >= 2 && firstWash < points.length - 1
+      && points.slice(firstWash).every((point) => point.percentB === 100);
+    const washStart = hasWash ? points[firstWash].methodTime : null;
+    const sourceGradient = hasWash ? points.slice(0, firstWash) : points;
+    validateSourceGradient(sourceGradient);
+    return { sourceGradient, washStart };
+  }
+
+  function validateSourceGradient(points) {
+    if (points.length < 2) {
+      throw new Error("The source gradient needs at least two waypoints.");
+    }
+    points.forEach((point, index) => {
+      if (!Number.isFinite(point.methodTime) || point.methodTime < 0
+        || !Number.isFinite(point.percentB) || point.percentB < 0 || point.percentB > 100) {
+        throw new Error(`Source waypoint ${index + 1} needs nonnegative method minutes and a solvent B percentage from 0 to 100.`);
+      }
+      const previous = points[index - 1];
+      if (previous && (point.methodTime - previous.methodTime <= EPS || point.percentB < previous.percentB)) {
+        throw new Error("Source waypoint times must increase and %B must stay level or increase. Enter the analytical ramp only.");
+      }
+    });
+    if (points.at(-1).percentB - points[0].percentB <= EPS) {
+      throw new Error("Ending %B must be greater than starting %B.");
+    }
+  }
+
+  function percentBAtMethodTime(points, methodTime) {
+    let lo = 0;
+    let hi = points.length - 1;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (points[mid].methodTime < methodTime) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const start = points[lo];
+    const end = points[hi];
+    const fraction = clamp((methodTime - start.methodTime) / (end.methodTime - start.methodTime), 0, 1);
+    return start.percentB + fraction * (end.percentB - start.percentB);
   }
 
   function weightedQuantile(sortedItems, targetWeight, startB, endB, totalWeight) {
@@ -488,7 +567,8 @@
       const current = points[i];
       const dt = current.methodTime - previous.methodTime;
       const lower = previous.percentB + minSlope * dt;
-      const upper = maxSlope === null ? config.endB : previous.percentB + maxSlope * dt;
+      const reachableEnd = config.endB - minSlope * (config.endTime - current.methodTime);
+      const upper = maxSlope === null ? reachableEnd : Math.min(reachableEnd, previous.percentB + maxSlope * dt);
       current.percentB = clamp(Math.max(current.percentB, lower), config.startB, Math.min(config.endB, upper));
     }
 
@@ -515,29 +595,62 @@
     return warnings;
   }
 
-  function methodTimeForPercentB(points, percentB) {
-    if (percentB <= points[0].percentB) {
-      return points[0].methodTime;
-    }
-    const last = points[points.length - 1];
-    if (percentB >= last.percentB) {
-      return last.methodTime;
-    }
+  function constrainWholePercentB(points, config) {
+    const lastIndex = points.length - 1;
+    const totalIncrease = config.endB - config.startB;
+    const remainingMin = Array(points.length).fill(0);
+    const remainingMax = Array(points.length).fill(0);
+    const impossible = "Whole-number %B waypoints cannot meet these slope limits at the chosen spacing. Adjust the waypoint spacing or slope limits.";
 
-    for (let i = 1; i < points.length; i += 1) {
-      const previous = points[i - 1];
-      const current = points[i];
-      if (percentB <= current.percentB + EPS) {
-        const db = current.percentB - previous.percentB;
-        if (Math.abs(db) < EPS) {
-          return current.methodTime;
-        }
-        const fraction = (percentB - previous.percentB) / db;
-        return previous.methodTime + fraction * (current.methodTime - previous.methodTime);
+    // Track the integer increases still available after each waypoint.
+    for (let i = lastIndex - 1; i >= 0; i -= 1) {
+      const duration = points[i + 1].methodTime - points[i].methodTime;
+      const minIncrease = Math.ceil(Math.max(0, config.minSlope) * duration - EPS);
+      const maxIncrease = config.maxSlope === null
+        ? totalIncrease : Math.floor(config.maxSlope * duration + EPS);
+      if (minIncrease > maxIncrease) {
+        throw new Error(impossible);
       }
+      remainingMin[i] = remainingMin[i + 1] + minIncrease;
+      remainingMax[i] = remainingMax[i + 1] + maxIncrease;
+    }
+    if (totalIncrease < remainingMin[0] || totalIncrease > remainingMax[0]) {
+      throw new Error(impossible);
     }
 
-    return last.methodTime;
+    points[0].percentB = config.startB;
+    for (let i = 1; i <= lastIndex; i += 1) {
+      const previousB = points[i - 1].percentB;
+      const minIncrease = remainingMin[i - 1] - remainingMin[i];
+      const maxIncrease = remainingMax[i - 1] - remainingMax[i];
+      const minB = Math.max(previousB + minIncrease, config.endB - remainingMax[i]);
+      const maxB = Math.min(previousB + maxIncrease, config.endB - remainingMin[i]);
+      points[i].percentB = clamp(Math.round(points[i].percentB), minB, maxB);
+    }
+  }
+
+  function methodTimeForPercentB(points, percentB, sourceMethodTime) {
+    const index = points.findIndex((point) => point.percentB >= percentB - EPS);
+    if (index === -1) {
+      return points.at(-1).methodTime;
+    }
+
+    const point = points[index];
+    if (Math.abs(point.percentB - percentB) <= EPS) {
+      let end = index;
+      while (end + 1 < points.length && points[end + 1].percentB === point.percentB) {
+        end += 1;
+      }
+      // A hold does not give a unique time. Use the closest time to the observed RT.
+      return clamp(sourceMethodTime, point.methodTime, points[end].methodTime);
+    }
+
+    if (index === 0) {
+      return point.methodTime;
+    }
+    const previous = points[index - 1];
+    const fraction = (percentB - previous.percentB) / (point.percentB - previous.percentB);
+    return previous.methodTime + fraction * (point.methodTime - previous.methodTime);
   }
 
   function histogram(values, weights, start, end, binCount) {
@@ -589,8 +702,20 @@
     };
   }
 
-  function computeGradient(analytes, rawConfig) {
+  function computeGradient(analytes, rawConfig, options = {}) {
     const config = defaultConfig(rawConfig || {});
+    const { sourceGradient, strength = 1, wholePercentB = false } = options;
+    if (sourceGradient) {
+      validateSourceGradient(sourceGradient);
+      const start = sourceGradient[0];
+      const end = sourceGradient.at(-1);
+      Object.assign(config, {
+        startTime: start.methodTime,
+        endTime: end.methodTime,
+        startB: start.percentB,
+        endB: end.percentB
+      });
+    }
     const warnings = [];
     const duration = config.endTime - config.startTime;
     const deltaB = config.endB - config.startB;
@@ -602,8 +727,21 @@
       throw new Error("Ending %B must be greater than starting %B.");
     }
 
+    if (wholePercentB && strength > 0 && (
+      !Number.isInteger(config.startB) || !Number.isInteger(config.endB) || config.startB < 0 || config.endB > 100
+    )) {
+      throw new Error("Use whole numbers from 0 to 100 for the start and end %B of an EASY-nLC gradient.");
+    }
+
     const rawStart = config.startTime + config.lagTime;
     const rawEnd = config.endTime + config.lagTime;
+    const linearPoints = [
+      { methodTime: config.startTime, rawTime: rawStart, percentB: config.startB },
+      { methodTime: config.endTime, rawTime: rawEnd, percentB: config.endB }
+    ];
+    const sourcePoints = sourceGradient
+      ? sourceGradient.map((point) => ({ ...point, rawTime: point.methodTime + config.lagTime }))
+      : linearPoints;
     const filteredItems = [];
 
     analytes.forEach((analyte) => {
@@ -615,12 +753,15 @@
       }
       filteredItems.push({
         id: analyte.id,
+        targetId: analyte.targetId,
         sequence: analyte.sequence || analyte.modifiedSequence || "",
+        modifiedSequence: analyte.modifiedSequence,
         protein: analyte.protein || "",
+        charge: analyte.charge,
         rawRT: analyte.rt,
         mz: analyte.mz,
         weight: analyte.weight,
-        b: linearBAtRawTime(analyte.rt, config)
+        b: percentBAtMethodTime(sourcePoints, analyte.rt - config.lagTime)
       });
     });
 
@@ -632,22 +773,34 @@
     const totalWeight = sortedItems.reduce((sum, item) => sum + item.weight, 0);
     const grid = buildTimeGrid(config.startTime, config.endTime, config.stepSize);
 
-    const points = grid.map((methodTime) => {
+    const points = strength === 0 ? sourcePoints : grid.map((methodTime) => {
       const fraction = (methodTime - config.startTime) / duration;
       const targetWeight = clamp(fraction, 0, 1) * totalWeight;
+      const optimizedB = weightedQuantile(sortedItems, targetWeight, config.startB, config.endB, totalWeight);
+      const sourceB = percentBAtMethodTime(sourcePoints, methodTime);
       return {
         methodTime,
         rawTime: methodTime + config.lagTime,
-        percentB: weightedQuantile(sortedItems, targetWeight, config.startB, config.endB, totalWeight)
+        percentB: strength === 1 ? optimizedB : sourceB + strength * (optimizedB - sourceB)
       };
     });
 
-    warnings.push(...constrainGradient(points, config));
+    if (strength > 0) {
+      if (wholePercentB) {
+        constrainWholePercentB(points, config);
+      } else {
+        warnings.push(...constrainGradient(points, config));
+      }
+    }
 
     const simulatedAnalytes = filteredItems.map((item) => {
-      const optimizedMethodTime = methodTimeForPercentB(points, item.b);
+      const sourceMethodTime = item.rawRT - config.lagTime;
+      const optimizedMethodTime = strength === 0 ? sourceMethodTime : methodTimeForPercentB(points, item.b, sourceMethodTime);
       return {
         id: item.id,
+        targetId: item.targetId,
+        charge: item.charge,
+        modifiedSequence: item.modifiedSequence,
         sequence: item.sequence,
         protein: item.protein,
         mz: item.mz,
@@ -655,7 +808,7 @@
         percentB: item.b,
         rawRT: item.rawRT,
         optimizedMethodTime,
-        optimizedRawRT: optimizedMethodTime + config.lagTime
+        optimizedRawRT: strength === 0 ? item.rawRT : optimizedMethodTime + config.lagTime
       };
     });
 
@@ -693,10 +846,9 @@
     return {
       config,
       points,
-      linearPoints: [
-        { methodTime: config.startTime, rawTime: rawStart, percentB: config.startB },
-        { methodTime: config.endTime, rawTime: rawEnd, percentB: config.endB }
-      ],
+      wholePercentB: wholePercentB && points.every((point) => Number.isInteger(point.percentB)),
+      linearPoints,
+      sourcePoints,
       simulatedAnalytes,
       originalHistogram,
       optimizedHistogram,
@@ -850,7 +1002,7 @@
       lines.push([
         formatNumber(point.methodTime, 3),
         formatNumber(point.rawTime, 3),
-        formatNumber(point.percentB, 3)
+        formatNumber(point.percentB, result.wholePercentB ? 0 : 3)
       ].join(","));
     });
     return `${lines.join("\n")}\n`;
@@ -932,6 +1084,8 @@
 
   return {
     parseDelimited,
+    parseSourceGradient,
+    parseThermoGradient,
     detectColumns,
     buildAnalytes,
     computeGradient,

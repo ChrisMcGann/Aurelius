@@ -1,6 +1,23 @@
 # Gradient Source Import
 
-The app currently asks the user to enter the source gradient manually. The planned feature is to read the source gradient from acquisition metadata and use it as the linear/reference gradient for optimization.
+The browser accepts linear endpoints, analytical LC waypoints, or a Thermo EASY-nLC method summary containing a `Gradient` table. Use `method_time_min` and `percent_b` as the CSV or TSV headers. Waypoint times must increase. %B can increase or hold steady between waypoints and must finish above the starting %B.
+
+## RAW setup
+
+Follow the [Windows setup](../README.md#install-and-start-on-windows) and [RAW import steps](../README.md#enable-thermo-raw-import). Copy all DLLs from `Libs/NetCore/Net8/Assemblies` in the Thermo RawFileReader repository into `vendor/RawFileReader`, or set `AURELIUS_RAW_READER_PATH` to the folder containing those assemblies.
+
+Start `Aurelius.cmd` and choose **Open RAW file**. Aurelius reads the selected file from its existing location and finds a nearby `.gdvxml` by filename or unique acquisition ID. Confirm the displayed filenames before comparing a run. Use **Choose run file** to select a log stored elsewhere. If Aurelius reports that it could not read an embedded EASY-nLC gradient, enter the analytical waypoints from the run.
+
+## Extract the summary from RAW on the command line
+
+If the EASY-nLC summary is embedded in a Thermo RAW file, use PowerShell 7.4 or later and the Thermo RawFileReader assemblies for .NET 8. The command reads the file and writes the summary to standard output.
+
+```powershell
+.\tools\export-thermo-gradient.ps1 -RawFile .\run.raw -RawFileReaderPath C:\path\to\Net8\Assemblies |
+    Set-Content -LiteralPath .\run-lc-method.txt -Encoding utf8
+```
+
+In Aurelius, load `run-lc-method.txt` using **Choose gradient file** under **Enter or import a gradient**. The helper requires one embedded EASY-nLC summary. If the RAW file lacks it, use the source LC export or provide a waypoint table.
 
 For MS1-style optimization, there are two related but different readers:
 
@@ -19,7 +36,7 @@ The `.raw` file is especially valuable for the second job.
 
 2. `.raw` files
    - Useful when the method file is missing.
-   - Thermo RAW support will likely need a local helper backed by Thermo RawFileReader or ThermoRawFileParser.
+   - The current helper reads an embedded EASY-nLC summary through Thermo RawFileReader. Other LC formats may require a vendor export.
    - RAW metadata should be used for source-gradient extraction only when the method table is actually present; scan timing alone is not enough to reconstruct the LC gradient confidently.
 
 3. Manual or pasted gradient table

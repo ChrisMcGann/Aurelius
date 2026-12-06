@@ -4,21 +4,21 @@
 
 1. Open `index.html`.
 2. Load a search result CSV/TSV.
-3. Keep `Max Q` at `0.01` for a 1% q-value filter, or change it to match the experiment.
-4. Click `Fit RT` if the gradient start/end should be inferred from the filtered analyte RT range.
-5. Enter the source LC gradient manually.
+3. In **Advanced settings**, keep **Max q-value** at `0.01` for a 1% q-value filter, or change it to match the experiment.
+4. Open **Enter or import a gradient** to select a source LC gradient file or enter the waypoints.
+5. For a linear ramp, **Fit RT range** can infer the gradient start and end from the filtered analyte RT range.
 6. Set slope limits if the unconstrained gradient is too aggressive.
-7. Click `Run`.
-8. Export the gradient CSV.
+7. Click **Run analysis** to recalculate after a change.
+8. Click **Download gradient CSV**.
 
 ## Command-Line Workflow
 
-Use the same engine without the browser:
+Run these commands from the Aurelius folder with Node.js 22 or later.
 
 ```powershell
-& 'C:\Users\cmcga\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\optimize-dda.js `
-  --input examples\cmcgann_1782347682.csv `
-  --output-dir output\dda_real_example `
+node tools\optimize-dda.js `
+  --input examples\dda_tmt_peptides.csv `
+  --output-dir output\dda_example `
   --start-time 0 `
   --end-time 90 `
   --start-b 2 `
@@ -30,9 +30,9 @@ Use the same engine without the browser:
 Useful slope-constrained variant:
 
 ```powershell
-& 'C:\Users\cmcga\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\optimize-dda.js `
-  --input examples\cmcgann_1782347682.csv `
-  --output-dir output\dda_real_example_maxslope1 `
+node tools\optimize-dda.js `
+  --input examples\dda_tmt_peptides.csv `
+  --output-dir output\dda_example_maxslope1 `
   --start-time 0 `
   --end-time 90 `
   --start-b 2 `
@@ -59,7 +59,7 @@ By default, the CLI runs a candidate suite and writes the best LC-realistic cand
 For MS1-style optimization before direct RAW/mzML extraction is available, use a feature table with apex RT, m/z, charge, intensity, scan persistence, and optional quality columns:
 
 ```powershell
-& 'C:\Users\cmcga\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\optimize-dda.js `
+node tools\optimize-dda.js `
   --input examples\ms1_features.csv `
   --input-kind ms1-features `
   --output-dir output\ms1_feature_example `

@@ -71,7 +71,7 @@ The parser is permissive and maps common variants:
 | `endTime` | number | 130 | LC method gradient end time in minutes. |
 | `startB` | number | 2 | Starting solvent B percentage. |
 | `endB` | number | 40 | Ending solvent B percentage. |
-| `lagTime` | number | 0 | `raw_time = method_time + lag_time`. |
+| `lagTime` | number | 0 | `raw_time = method_time + lag_time`. The browser starts at 5 min. |
 | `stepSize` | number | 1 | Output waypoint spacing in minutes. |
 | `minSlope` | number | 0 | Minimum `%B` per minute. |
 | `maxSlope` | number/null | null | Optional maximum `%B` per minute. |
